@@ -1,0 +1,106 @@
+name: Production Deployment Pipeline
+
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  test-and-build:
+    name: Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Test Django Backend
+        run: |
+          cd backend
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install -r requirements.txt
+          python manage.py check
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build React Frontend
+        env:
+          VITE_API_BASE_URL: https://98.130.85.117.sslip.io
+        run: |
+          cd frontend
+          npm install
+          npm run build
+
+  deploy-gh-pages:
+    name: Deploy Frontend to GitHub Pages
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build React Frontend
+        env:
+          VITE_API_BASE_URL: https://98.130.85.117.sslip.io
+        run: |
+          cd frontend
+          npm install
+          npm run build
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './frontend/dist'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  deploy-ec2:
+    name: Deploy to AWS EC2
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    steps:
+      - name: SSH Deploy to EC2
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ubuntu
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            cd /var/www/cflow
+            git pull origin main
+
+            # Update Backend Dependencies & Migrations
+            cd backend
+            source .venv/bin/activate
+            pip install -r requirements.txt
+            python manage.py migrate
+
+            # Restart Background Worker & Web Server
+            sudo systemctl restart celery
+            sudo systemctl restart gunicorn
+            sudo systemctl restart nginx
