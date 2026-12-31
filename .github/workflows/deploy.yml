@@ -6,8 +6,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
   test-and-build:
@@ -27,7 +25,7 @@ jobs:
           cd backend
           python -m venv .venv
           source .venv/bin/activate
-          pip install -r requirements.txt
+          pip install --require-hashes -r requirements.lock
           python manage.py check
 
       - name: Setup Node.js
@@ -47,6 +45,10 @@ jobs:
     name: Deploy Frontend to GitHub Pages
     needs: test-and-build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -85,19 +87,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: SSH Deploy to EC2
-        uses: appleboy/ssh-action@master
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        env:
+          DEPLOY_SHA: ${{ github.sha }}
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ubuntu
           key: ${{ secrets.EC2_SSH_KEY }}
+          envs: DEPLOY_SHA
           script: |
+            set -e
             cd /var/www/cflow
-            git pull origin main
+            git fetch origin "$DEPLOY_SHA"
+            git checkout --detach "$DEPLOY_SHA"
 
             # Update Backend Dependencies & Migrations
             cd backend
             source .venv/bin/activate
-            pip install -r requirements.txt
+            pip install --require-hashes -r requirements.lock
             python manage.py migrate
 
             # Restart Background Worker & Web Server
