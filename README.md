@@ -40,8 +40,8 @@ The application supports authenticated cashflow tracking, category-wise budgets,
 
 ## Tech Stack
 
-- Python 3.13
-- Django 6.x
+- Python 3.11
+- Django 5.2.x
 - SQLite (local default), PostgreSQL via `DATABASE_URL` (deployment)
 - Django Templates + CSS
 - `django-allauth` (Google OAuth)
@@ -70,7 +70,14 @@ python -m venv .venv
 ### 2) Install dependencies
 
 ```powershell
-pip install -r requirements.txt
+pip install --require-hashes -r backend/requirements.lock
+```
+
+Update `backend/requirements.txt` for dependency changes, then from `backend/`
+regenerate the lock using Python 3.11:
+
+```bash
+pip-compile --generate-hashes --allow-unsafe --output-file requirements.lock requirements.txt
 ```
 
 ### 3) Configure environment variables
@@ -147,7 +154,7 @@ This project is configured to run on Render with Supabase PostgreSQL using `DATA
 Suggested Render build command:
 
 ```bash
-pip install -r requirements.txt && python manage.py migrate && python manage.py collectstatic --noinput
+pip install --require-hashes -r requirements.lock && python manage.py migrate && python manage.py collectstatic --noinput
 ```
 
 Suggested start command:
